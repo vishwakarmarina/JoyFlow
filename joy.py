@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, Response, stream_with_context
+from flask import Flask, request, jsonify, Response, stream_with_context, send_from_directory
 from flask_cors import CORS
 import requests
 import json
@@ -7,8 +7,14 @@ import os
 app = Flask(__name__)
 CORS(app)
 
-# ── Persistent data file (same folder as joy.py) ──────────────
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "joyflow_data.json")
+# ── Paths ──────────────────────────────────────────────────────
+BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
+DATA_FILE = os.path.join(BASE_DIR, "joyflow_data.json")
+
+# ── Serve index.html at http://localhost:5000 ──────────────────
+@app.route("/")
+def index():
+    return send_from_directory(BASE_DIR, "index.html")
 
 def load_data():
     try:
@@ -161,8 +167,9 @@ def ping():
 
 
 if __name__ == "__main__":
-    print("✦ Joy backend running at http://localhost:5000")
-    print(f"  Model      : {MODEL}")
-    print(f"  Data file  : {DATA_FILE}")
-    print( "  Tip        : make sure `ollama serve` is running\n")
+    print("✦ JoyFlow running!")
+    print("  Open in browser → http://localhost:5000")
+    print(f"  Model     : {MODEL}")
+    print(f"  Data file : {DATA_FILE}")
+    print("  Tip       : also run `ollama serve` in another terminal\n")
     app.run(debug=True, port=5000)
