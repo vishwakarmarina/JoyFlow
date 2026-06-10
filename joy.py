@@ -1,17 +1,47 @@
-from flask import Flask, request, jsonify, Response, stream_with_context, send_from_directory
+from flask import Flask, request, jsonify, Response, stream_with_context
 from flask_cors import CORS
 import requests
 import json
-import webbrowser
-import threading
 import os
-import sys
 
 app = Flask(__name__)
 CORS(app)
 
+# ── Persistent data file (same folder as joy.py) ──────────────
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "joyflow_data.json")
+
+def load_data():
+    try:
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"tasks": [], "focusIndex": -1, "apps": []}
+
+def write_data(data):
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+@app.route("/data/load", methods=["GET"])
+def data_load():
+    return jsonify(load_data())
+
+@app.route("/data/save", methods=["POST"])
+def data_save():
+    try:
+        payload = request.json or {}
+        current = load_data()
+        if "tasks"      in payload: current["tasks"]      = payload["tasks"]
+        if "focusIndex" in payload: current["focusIndex"] = payload["focusIndex"]
+        if "apps"       in payload: current["apps"]       = payload["apps"]
+        write_data(current)
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+# ── Ollama config ──────────────────────────────────────────────
 OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "llama3"
+MODEL      = "llama3"
+# ──────────────────────────────────────────────────────────────
 
 SYSTEM_PROMPT = """You are Joy, a warm and highly capable productivity assistant inside JoyFlow — a minimalist app for working professionals and students.
 
@@ -45,17 +75,11 @@ FORMATTING: Use **bold** for key terms. Use line breaks. Be concise unless detai
 IMPORTANT: Never mention that you are based on llama or any underlying model. You are Joy."""
 
 
-def get_base_dir():
-    if hasattr(sys, '_MEIPASS'):
-        return sys._MEIPASS
-    return os.path.dirname(os.path.abspath(__file__))
-
-
-def build_messages(user_messages, tasks, focus):
+def build_messages(user_messages: list, tasks: list, focus: str) -> list:
     context = f"\n\n[Context] User's current tasks: {tasks} | Focus task: {focus}"
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for i, msg in enumerate(user_messages):
-        role = msg.get("role", "user")
+        role    = msg.get("role", "user")
         content = msg.get("content", "")
         if i == len(user_messages) - 1 and role == "user":
             content += context
@@ -63,38 +87,24 @@ def build_messages(user_messages, tasks, focus):
     return messages
 
 
-@app.route("/")
-def index():
-    return send_from_directory(get_base_dir(), "index.html")
-
-
 @app.route("/chat", methods=["POST"])
 def chat():
     try:
-        data = request.json or {}
+        data     = request.json or {}
         messages = data.get("messages", [])
-        tasks = data.get("tasks", [])
-        focus = data.get("focus", "none")
-
-        payload = {
-            "model": MODEL,
-            "messages": build_messages(messages, tasks, focus),
-            "stream": False,
-            "options": {
-                "temperature": 0.7,
-                "num_predict": 1200,
-            }
+        tasks    = data.get("tasks", [])
+        focus    = data.get("focus", "none")
+        payload  = {
+            "model": MODEL, "messages": build_messages(messages, tasks, focus),
+            "stream": False, "options": {"temperature": 0.7, "num_predict": 1200}
         }
-
         resp = requests.post(OLLAMA_URL, json=payload, timeout=120)
         resp.raise_for_status()
-        reply = resp.json()["message"]["content"]
-        return jsonify({"reply": reply})
-
+        return jsonify({"reply": resp.json()["message"]["content"]})
     except requests.exceptions.ConnectionError:
-        return jsonify({"error": "Cannot reach Ollama. Make sure it is running: `ollama serve`"}), 503
+        return jsonify({"error": "Cannot reach Ollama. Run: ollama serve"}), 503
     except requests.exceptions.Timeout:
-        return jsonify({"error": "Ollama timed out. Try a shorter message."}), 504
+        return jsonify({"error": "Ollama timed out."}), 504
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -102,21 +112,14 @@ def chat():
 @app.route("/chat/stream", methods=["POST"])
 def chat_stream():
     try:
-        data = request.json or {}
+        data     = request.json or {}
         messages = data.get("messages", [])
-        tasks = data.get("tasks", [])
-        focus = data.get("focus", "none")
-
-        payload = {
-            "model": MODEL,
-            "messages": build_messages(messages, tasks, focus),
-            "stream": True,
-            "options": {
-                "temperature": 0.7,
-                "num_predict": 1200,
-            }
+        tasks    = data.get("tasks", [])
+        focus    = data.get("focus", "none")
+        payload  = {
+            "model": MODEL, "messages": build_messages(messages, tasks, focus),
+            "stream": True, "options": {"temperature": 0.7, "num_predict": 1200}
         }
-
         def generate():
             with requests.post(OLLAMA_URL, json=payload, stream=True, timeout=120) as r:
                 r.raise_for_status()
@@ -129,18 +132,10 @@ def chat_stream():
                         if chunk.get("done"):
                             yield "data: [DONE]\n\n"
                             break
-
-        return Response(
-            stream_with_context(generate()),
-            mimetype="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "X-Accel-Buffering": "no",
-            }
-        )
-
+        return Response(stream_with_context(generate()), mimetype="text/event-stream",
+                        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
     except requests.exceptions.ConnectionError:
-        return jsonify({"error": "Cannot reach Ollama. Make sure it is running: `ollama serve`"}), 503
+        return jsonify({"error": "Cannot reach Ollama. Run: ollama serve"}), 503
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -150,8 +145,7 @@ def list_models():
     try:
         resp = requests.get("http://localhost:11434/api/tags", timeout=10)
         resp.raise_for_status()
-        models = [m["name"] for m in resp.json().get("models", [])]
-        return jsonify({"models": models, "active": MODEL})
+        return jsonify({"models": [m["name"] for m in resp.json().get("models", [])], "active": MODEL})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -163,21 +157,12 @@ def ping():
         ollama_ok = True
     except Exception:
         ollama_ok = False
-    return jsonify({
-        "status": "Joy is running",
-        "ollama": "connected" if ollama_ok else "unreachable — run `ollama serve`",
-        "model": MODEL,
-    })
+    return jsonify({"status": "Joy is running", "ollama": "connected" if ollama_ok else "unreachable", "model": MODEL})
 
-
-import webview
-
-def start_flask():
-    app.run(debug=False, port=5000, use_reloader=False)
 
 if __name__ == "__main__":
-    t = threading.Thread(target=start_flask)
-    t.daemon = True
-    t.start()
-    webview.create_window("JoyFlow", "http://localhost:5000", width=1200, height=800)
-    webview.start()
+    print("✦ Joy backend running at http://localhost:5000")
+    print(f"  Model      : {MODEL}")
+    print(f"  Data file  : {DATA_FILE}")
+    print( "  Tip        : make sure `ollama serve` is running\n")
+    app.run(debug=True, port=5000)
