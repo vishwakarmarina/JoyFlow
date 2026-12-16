@@ -20,6 +20,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
+    - assets/images/joyflow_tab_logo.png
 
 flutter_launcher_icons:
   android: true

@@ -15,7 +15,7 @@ class BottomNav extends StatelessWidget {
     (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.mail_outline_rounded, label: 'Messages'),
     (icon: Icons.calendar_today_rounded, label: 'Planner'),
-    (icon: Icons.auto_awesome_rounded, label: 'AI'),
+    (icon: Icons.auto_awesome_rounded, label: 'JM'),
     (icon: Icons.settings_rounded, label: 'Settings'),
   ];
 

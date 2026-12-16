@@ -62,6 +62,7 @@ class _AppShortcutsBoxState extends State<AppShortcutsBox> {
 
     return GlassCard(
       borderRadius: 18,
+      blur: 0,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

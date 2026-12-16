@@ -85,8 +85,19 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> {
+class _RootShellState extends State<RootShell> with SingleTickerProviderStateMixin {
+  static const _tabLogo = ResizeImage(
+    AssetImage('assets/images/joyflow_tab_logo.png'),
+    width: 192,
+    height: 192,
+  );
+
   int _index = 0;
+  bool _logoPrecacheStarted = false;
+  late final AnimationController _tabTransitionController;
+  late final Animation<double> _overlayOpacity;
+  late final Animation<double> _logoOpacity;
+  late final Animation<double> _logoScale;
 
   final List<Widget> _screens = const [
     HomeScreen(),
@@ -99,33 +110,126 @@ class _RootShellState extends State<RootShell> {
   @override
   void initState() {
     super.initState();
+    _tabTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 1),
+    );
+    _overlayOpacity = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0, end: 1)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 10,
+      ),
+      TweenSequenceItem(tween: ConstantTween<double>(1), weight: 75),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1, end: 0)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 15,
+      ),
+    ]).animate(_tabTransitionController);
+    _logoOpacity = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0, end: 1)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 18,
+      ),
+      TweenSequenceItem(tween: ConstantTween<double>(1), weight: 64),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1, end: 0)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 18,
+      ),
+    ]).animate(_tabTransitionController);
+    _logoScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.96, end: 1)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 30,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1, end: 0.98)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 70,
+      ),
+    ]).animate(_tabTransitionController);
     GlobalAudioService.instance.init();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_logoPrecacheStarted) return;
+    _logoPrecacheStarted = true;
+    precacheImage(_tabLogo, context);
+  }
+
+  @override
+  void dispose() {
+    _tabTransitionController.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(int index) {
+    if (index == _index) return;
+    setState(() => _index = index);
+    _tabTransitionController.forward(from: 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: IndexedStack(
-                  key: ValueKey(_index),
-                  index: _index,
-                  children: _screens,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: IndexedStack(index: _index, children: _screens),
                 ),
-              ),
+                const AmbientMiniPlayer(),
+              ],
             ),
-            const AmbientMiniPlayer(),
-          ],
+          ),
+          bottomNavigationBar: BottomNav(
+            currentIndex: _index,
+            onTap: _selectTab,
+          ),
         ),
-      ),
-      bottomNavigationBar: BottomNav(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-      ),
+        Positioned.fill(
+          child: AnimatedBuilder(
+            animation: _tabTransitionController,
+            child: Image(
+              image: _tabLogo,
+              width: 56,
+              height: 56,
+              filterQuality: FilterQuality.medium,
+            ),
+            builder: (context, child) {
+              if (!_tabTransitionController.isAnimating) {
+                return const SizedBox.shrink();
+              }
+              return AbsorbPointer(
+                child: Opacity(
+                  opacity: _overlayOpacity.value,
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: Center(
+                      child: Opacity(
+                        opacity: _logoOpacity.value,
+                        child: Transform.scale(
+                          scale: _logoScale.value,
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
