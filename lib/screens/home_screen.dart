@@ -68,13 +68,6 @@ Future<void> _loadRecentMessages() async {
     return list;
   }
 
-  int get _completedTodayCount => _todayTasks.where((t) => t.done).length;
-
-  double get _todayProgress {
-    if (_todayTasks.isEmpty) return 0;
-    return _completedTodayCount / _todayTasks.length;
-  }
-
   Future<void> _toggleTask(Task task) async {
     setState(() => task.done = !task.done);
     await _storage.saveTasks(_tasks);
@@ -140,7 +133,10 @@ Future<void> _loadRecentMessages() async {
     }
 
     final todayTasks = _todayTasks;
-    final progressPercent = (_todayProgress * 100).round();
+    final completedTodayCount = todayTasks.where((task) => task.done).length;
+    final progressPercent = todayTasks.isEmpty
+        ? 0
+        : (completedTodayCount / todayTasks.length * 100).round();
 
     return Container(
       color: AppColors.background,
@@ -167,7 +163,7 @@ Future<void> _loadRecentMessages() async {
             const SizedBox(height: 20),
             _FocusCard(
   totalTasks: todayTasks.length,
-  completedTasks: _completedTodayCount,
+  completedTasks: completedTodayCount,
   progressPercent: progressPercent,
 ),
 const SizedBox(height: 20),
@@ -175,6 +171,7 @@ const AppShortcutsBox(),
 const SizedBox(height: 20),
 GlassCard(
   borderRadius: 16,
+  blur: 0,
   onTap: () => Navigator.of(context).push(
     MaterialPageRoute(builder: (context) => const ActivityFeedScreen()),
   ),
@@ -205,6 +202,7 @@ GlassCard(
             if (todayTasks.isEmpty)
               GlassCard(
                 borderRadius: 16,
+                blur: 0,
                 child: Column(
                   children: const [
                     Icon(Icons.event_available_outlined, color: AppColors.textTertiary, size: 28),
@@ -325,6 +323,7 @@ class _FocusCard extends StatelessWidget {
     return GlassCard(
       tinted: true,
       borderRadius: 22,
+      blur: 0,
       child: Row(
         children: [
           Expanded(
@@ -398,6 +397,7 @@ class _TaskTile extends StatelessWidget {
       onLongPress: onLongPress,
       child: GlassCard(
         borderRadius: 16,
+        blur: 0,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         onTap: onToggle,
         child: Row(
@@ -442,6 +442,7 @@ class _QuickAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       borderRadius: 16,
+      blur: 0,
       padding: const EdgeInsets.symmetric(vertical: 14),
       onTap: onTap,
       child: Column(
@@ -480,6 +481,7 @@ class _MessagePreview extends StatelessWidget {
     if (item == null) {
       return GlassCard(
         borderRadius: 16,
+        blur: 0,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         child: const Center(
           child: Text('No recent messages', style: TextStyle(color: AppColors.textTertiary, fontSize: 13)),
@@ -489,6 +491,7 @@ class _MessagePreview extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 16,
+      blur: 0,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
@@ -531,6 +534,7 @@ class _ProductivityCard extends StatelessWidget {
     return GlassCard(
       tinted: true,
       borderRadius: 22,
+      blur: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
